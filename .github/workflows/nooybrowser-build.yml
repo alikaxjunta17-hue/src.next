@@ -80,6 +80,7 @@ jobs:
           dcheck_always_on = false
           treat_warnings_as_errors = false
           enable_extensions = true
+          enable_supervised_users = false
           chrome_public_manifest_package = "id.nooybrowser.app"
           is_official_build = false
           proprietary_codecs = true
