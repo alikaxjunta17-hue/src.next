@@ -79,6 +79,11 @@ jobs:
           symbol_level = 0
           dcheck_always_on = false
           treat_warnings_as_errors = false
+          enable_pdf = false
+          enable_plugins = false
+          enable_nacl = false
+          enable_remoting = false
+          disable_android_lint = true
           enable_extensions = true
           chrome_public_manifest_package = "id.nooybrowser.app"
           is_official_build = false
@@ -92,6 +97,8 @@ jobs:
           cat out/Release/args.gn
           sed -i 's/if (enable_supervised_users && enable_extensions) {/if (enable_supervised_users \&\& enable_extensions \&\& is_chromeos) {/' chrome/browser/BUILD.gn
           grep -n 'enable_supervised_users && enable_extensions' chrome/browser/BUILD.gn
+          sed -i '\|"//components/guest_view/browser:test_support",|d' extensions/BUILD.gn
+          grep -n 'guest_view' extensions/BUILD.gn || true
           gn gen out/Release
 
       - name: Build chrome_public_apk
