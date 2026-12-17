@@ -30,7 +30,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 openjdk-8-jdk-headless libncurses5 \
+          sudo apt-get install -y python3 python-is-python3 openjdk-8-jdk-headless libncurses5 \
             git curl wget unzip rsync xz-utils file || \
           sudo apt-get install -y python3 libncurses5 git curl wget unzip rsync xz-utils file
           java -version || true
@@ -62,6 +62,8 @@ jobs:
       - name: Run hooks
         run: |
           cd "$HOME/chromium/src"
+          rm -f tools/traffic_annotation/bin/linux64/*.sha1
+          df -h
           gclient runhooks
           df -h
 
