@@ -1,0 +1,105 @@
+name: 'NooyBrowser: Build APK arm64 (Chromium 105 + Kiwi overlay)'
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - nooybrowser-build
+
+concurrency: nooybrowser-build
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/node_modules /usr/share/swift /usr/local/.ghcup || true
+          sudo apt-get clean || true
+          df -h
+
+      - name: Checkout NooyBrowser overlay (this repo)
+        uses: actions/checkout@v4
+        with:
+          path: overlay
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 openjdk-8-jdk-headless libncurses5 \
+            git curl wget unzip rsync xz-utils file || \
+          sudo apt-get install -y python3 libncurses5 git curl wget unzip rsync xz-utils file
+          java -version || true
+          python3 --version
+
+      - name: Clone depot_tools
+        run: |
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$HOME/depot_tools"
+          echo "$HOME/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Fetch Chromium 105.0.5195.24 (shallow, no history)
+        run: |
+          mkdir -p "$HOME/chromium"
+          cd "$HOME/chromium"
+          fetch --nohooks --no-history android
+          cd src
+          git fetch --depth 1 origin tag 105.0.5195.24 || git fetch --depth 1 origin 105.0.5195.24
+          git checkout FETCH_HEAD
+          cd "$HOME/chromium"
+          gclient sync --nohooks -D --no-history --shallow || gclient sync --nohooks -D
+          df -h
+
+      - name: Apply Kiwi/NooyBrowser overlay onto Chromium src
+        run: |
+          rsync -a --exclude='.git' --exclude='.github' overlay/ "$HOME/chromium/src/"
+          ls "$HOME/chromium/src/chrome/android/java/res_chromium_base/values/channel_constants.xml"
+          grep -o 'NooyBrowser' "$HOME/chromium/src/chrome/android/java/res_chromium_base/values/channel_constants.xml" | head -1
+
+      - name: Run hooks
+        run: |
+          cd "$HOME/chromium/src"
+          gclient runhooks
+          df -h
+
+      - name: Configure GN (arm64, extensions, NooyBrowser package, no Google API keys)
+        run: |
+          cd "$HOME/chromium/src"
+          mkdir -p out/Release
+          cat > out/Release/args.gn <<'EOF'
+          target_os = "android"
+          target_cpu = "arm64"
+          is_debug = false
+          is_component_build = false
+          symbol_level = 0
+          dcheck_always_on = false
+          treat_warnings_as_errors = false
+          enable_extensions = true
+          chrome_public_manifest_package = "id.nooybrowser.app"
+          is_official_build = false
+          proprietary_codecs = true
+          ffmpeg_branding = "Chrome"
+          use_official_google_api_keys = false
+          google_api_key = ""
+          google_default_client_id = ""
+          google_default_client_secret = ""
+          EOF
+          cat out/Release/args.gn
+          gn gen out/Release
+
+      - name: Build chrome_public_apk
+        run: |
+          cd "$HOME/chromium/src"
+          autoninja -C out/Release chrome_public_apk
+          df -h
+          ls -lh out/Release/apks/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NooyBrowser-arm64-apk
+          path: ~/chromium/src/out/Release/apks/*.apk
+          if-no-files-found: error
